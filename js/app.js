@@ -1,298 +1,277 @@
-(() => {
-  'use strict';
-  const $ = id => document.getElementById(id);
-  const tous = (s, dans = document) => [...dans.querySelectorAll(s)];
-  const app = $('app');
-  const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
-  const cardinal = cap => POINTS[Math.round(cap / 45) % 8];
-  const milliers = n => String(n).replace(/\B(?=(\d{3})+$)/g, '\u202f');
-  /* n'écrit dans la page que ce qui change */
-  const texte = (el, v) => { v = String(v); if (el.textContent !== v) el.textContent = v; };
-  const attribut = (el, n, v) => {
-    if (v == null) { if (el.hasAttribute(n)) el.removeAttribute(n); }
-    else if (el.getAttribute(n) !== String(v)) el.setAttribute(n, v);
+import * as THREE from '../lib/three.module.min.js';
+import { creerRelief } from './relief.js';
+import { Vol } from './vol.js';
+import { Monde } from './monde.js';
+import { Cockpit, disposer } from './cockpit.js';
+import { cardinal, visee, VERT, AMBRE, CYAN, ROUGE } from './ecrans.js';
+
+const { Son } = window;
+const $ = id => document.getElementById(id);
+const tous = s => [...document.querySelectorAll(s)];
+const texte = (el, v) => { v = String(v); if (el.textContent !== v) el.textContent = v; };
+const zone = n => document.querySelector(`[data-zone=${n}]`);
+const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- annonces ---------- */
+const DELAIS = { contact: 16, sol: 8, touche: 5, verrou: 6, decrochage: 8 };
+const PRIORITES = { mission: 0, contact: 0, parc: 0, moteur: 0, trainSorti: 0, trainRentre: 0, critique: 3, panne: 3, decrochage: 3, touche: 2, sol: 3 };
+const dernieres = {};
+let missionTexte = '', repliqueTexte = '', choc = 0;
+function annoncer(quoi, detail) {
+  if (quoi === 'canon') return Son.canon();
+  if (quoi === 'missile') return Son.missile();
+  if (quoi === 'explosion') { monde.explosion(detail); return Son.explosion(); }
+  if (quoi === 'toucher') { choc = .7; return Son.impact(); }
+  if (quoi === 'verrou') Son.verrou();
+  if (quoi === 'touche') { choc = 1; Son.impact(); if (vol.etat <= 40) quoi = 'critique'; }
+  if (quoi === 'pose') setTimeout(replacer, 2600);
+  const t = performance.now() / 1000;
+  if (t - (dernieres[quoi] ?? -99) < (DELAIS[quoi] ?? 0)) return;
+  if (Son.dire(quoi, PRIORITES[quoi] ?? 1, detail && quoi + '-' + detail)) dernieres[quoi] = t;
+}
+/* après l'atterrissage : retour en bout de piste derrière un fondu */
+function replacer() {
+  if (vol.plan !== 'sol' || !vol.auSol) return;
+  $('fondu').classList.add('noir');
+  setTimeout(() => { if (vol.auSol && vol.v < 5) vol.replacer(); $('fondu').classList.remove('noir'); }, 700);
+}
+
+/* ---------- alertes : une seule à la fois, la plus grave, avec son remède ---------- */
+const ALERTES = [
+  { si: () => vol.carburant <= 8, mot: 'Carburant', geste: 'Ravitailler', icone: 'carburant', type: 'carburant', grave: true, voix: 'panne' },
+  { si: () => vol.etat <= 40, mot: 'Appareil', geste: 'Réparer', icone: 'etat', type: 'etat', grave: true, voix: 'critique' },
+  { si: () => !vol.obus && !vol.missiles, mot: 'Armes vides', geste: 'Réarmer', icone: 'munitions', type: 'munitions', grave: true, voix: 'vide' },
+  { si: () => vol.carburant <= 25, mot: 'Carburant', geste: 'Ravitailler', icone: 'carburant', type: 'carburant', voix: 'carburant' },
+  { si: () => vol.munitions <= 25, mot: 'Munitions', geste: 'Réarmer', icone: 'munitions', type: 'munitions', voix: 'munitions' },
+];
+let alerte = null;
+function surveiller() {
+  const a = vol.robot ? null : ALERTES.find(x => x.si()) || null;
+  if (a === alerte) return;
+  alerte = a;
+  if (a) { Son.alarme(!!a.grave); Son.dire(a.voix, a.grave ? 3 : 2); }
+}
+
+/* ---------- état du poste ---------- */
+let ambiance = 'crepuscule', camera = 'cible', portee = 10000, enMarche = false, enRoute = false;
+const HEURES = { crepuscule: 'Crépuscule', jour: 'Plein jour', nuit: 'Nuit' };
+try { const a = localStorage.getItem('planche-heure'); if (HEURES[a]) ambiance = a; } catch { /* stockage refusé */ }
+
+let vol, monde, cockpit, renderer, dispo, foyer = 700, axe = 200, ratio = 1;
+const camInverse = new THREE.Quaternion(), vSoleil = new THREE.Vector3(), vp = new THREE.Vector3();
+
+function mesurer() {
+  const W = innerWidth, H = innerHeight; if (!W || !H) return;
+  dispo = disposer(W, H); foyer = Math.max(W * .62, H * .5); axe = dispo.vue * .56;
+  const c = monde.camera; c.fov = Math.atan(H / 2 / foyer) * 360 / Math.PI; c.aspect = W / H;
+  /* l'axe de l'avion est au milieu du pare-brise, pas au milieu de l'écran */
+  c.setViewOffset(W, H, 0, H / 2 - axe, W, H);
+  renderer.setPixelRatio(ratio); renderer.setSize(W, H, false);
+  cockpit.construire(dispo);
+  monde.camExt.aspect = cockpit.filmRatio;
+  const v = $('visee'), k = Math.min(2, devicePixelRatio || 1); v.width = W * k; v.height = H * k; v.getContext('2d').setTransform(k, 0, 0, k, 0, 0);
+  for (const n in dispo.zones) {
+    const r = dispo.zones[n], els = tous(`[data-zone=${n}]`);
+    els.forEach((e, i) => { const l = r.w / els.length; Object.assign(e.style, { left: r.x + i * l + 'px', top: r.y + 'px', width: l + 'px', height: r.h + 'px' }); });
+  }
+}
+function changerHeure(a) {
+  ambiance = a; monde.ambiancer(a); cockpit.ambiancer(monde.reglage); renderer.toneMappingExposure = monde.reglage.expo;
+  texte($('heure').querySelector('span'), HEURES[a]);
+  try { localStorage.setItem('planche-heure', a); } catch { /* idem */ }
+}
+const projeter = (x, y, z) => { vp.set(x, y, z).applyQuaternion(camInverse); const d = Math.max(1, Math.abs(vp.z)); return { devant: vp.z < 0, x: dispo.W / 2 + foyer * vp.x / d, y: axe - foyer * vp.y / d }; };
+
+const MANOEUVRE = { sol: ['Décoller', 'decoller'], decollage: ['Décollage', 'decoller'], roulage: ['Roulage', 'retour'], patrouille: ['Rentrer', 'retour'], retour: ['Repartir', 'decoller'], finale: ['Repartir', 'decoller'] };
+const TIR = { sol: 'Au sol', vide: 'Vide', libre: 'Libre', visee: 'Visée', feu: 'Feu' };
+function touches() {
+  const [mot, ic] = MANOEUVRE[vol.plan], son = Son.reglages.actif, m = vol.arme === 'missile';
+  return {
+    manoeuvre: { mot, icone: ic, couleur: vol.plan === 'sol' ? AMBRE : CYAN, allume: vol.plan !== 'roulage' },
+    moteur: { mot: 'Moteur', icone: 'moteur', couleur: VERT, allume: vol.moteur },
+    train: { mot: 'Train', icone: 'train', couleur: vol.trainPos > .02 && vol.trainPos < .98 ? AMBRE : VERT, allume: vol.trainPos > .02 },
+    volets: { mot: 'Volets', icone: 'volets', couleur: VERT, allume: vol.volets },
+    auto: { mot: 'Auto', icone: 'auto', couleur: vol.manche.tenu ? AMBRE : CYAN, allume: vol.auto },
+    arme: { mot: m ? 'Missile' : 'Canon', icone: m ? 'missile' : 'canon', couleur: (m ? vol.missiles : vol.obus) ? CYAN : ROUGE, allume: true, detail: m ? vol.missiles : Math.ceil(vol.obus) },
+    son: { mot: son ? 'Son' : 'Muet', icone: son ? 'son' : 'muet', couleur: son ? CYAN : ROUGE, allume: true },
+    reglages: { mot: 'Réglages', icone: 'reglages', couleur: CYAN, allume: !$('reglages').hidden },
   };
-  const niveau = (v, bas = 25, critique = 10) => v <= critique ? 'danger' : v <= bas ? 'attention' : 'bon';
+}
+function radioTexte() {
+  if (Son.parle()) return repliqueTexte;
+  return { sol: vol.moteur ? 'Prêt au départ' : 'Au parking', decollage: 'Décollage', roulage: 'Posé', patrouille: missionTexte || 'En vol', retour: 'Retour base', finale: 'Approche' }[vol.plan];
+}
 
-  /* ---------- annonces ---------- */
-  const sim = new Simulation(annoncer);
-  const DELAIS = { contact: 14, sol: 6, touche: 5, verrou: 5 };
-  const derniereFois = {};
-  let missionTexte = '', repliqueTexte = '';
-
-  function annoncer(quoi, detail) {
-    if (quoi === 'canon') return Son.canon();
-    if (quoi === 'missile') return Son.missile();
-    if (quoi === 'abattu' || quoi === 'serie') Son.explosion();
-    if (quoi === 'verrou') Son.verrou();
-    if (quoi === 'touche') {
-      Son.impact();
-      app.classList.remove('impact'); void app.offsetWidth; app.classList.add('impact');
-      if (sim.etat <= 40) quoi = 'critique';
-    }
-    const t = performance.now() / 1000;
-    if (t - (derniereFois[quoi] ?? -99) < (DELAIS[quoi] ?? 0)) return;
-    const priorite = { mission: 0, contact: 0, parc: 0, critique: 3, panne: 3, touche: 2, sol: 2 }[quoi] ?? 1;
-    if (Son.dire(quoi, priorite, detail && quoi + '-' + detail)) derniereFois[quoi] = t;
+/* ---------- boucle ---------- */
+let avant = 0, image = 0, lenteur = 0, mesures = 0;
+function boucle(t) {
+  requestAnimationFrame(boucle);
+  const reel = (t - avant) / 1000, dt = Math.min(.05, reel); avant = t;
+  if (enRoute) { afficherRoute(); return; }
+  const pause = !$('reglages').hidden;
+  if (enMarche && !pause) { vol.avancer(dt); surveiller(); }
+  Son.moteur(enMarche && !pause ? vol.regime : 0, vol.vitesse);
+  rendre(pause ? 0 : dt);
+  /* si la machine peine, on baisse la finesse de l'image avant de perdre la fluidité */
+  if (reel < .5 && document.visibilityState === 'visible') { lenteur += reel; mesures++; }
+  if (mesures >= 45) {
+    const m = lenteur / mesures; lenteur = mesures = 0;
+    if (m > .026 && ratio > .6) { ratio = Math.max(.6, ratio * .82); renderer.setPixelRatio(ratio); }
   }
-
-  /* ---------- alertes : une seule à la fois, la plus grave, avec son remède ---------- */
-  const envoyer = type => () => sim.envoyerRobot(type);
-  const ALERTES = [
-    { id: 'panne', si: () => sim.carburant <= 8, mot: 'Carburant', geste: 'Ravitailler', icone: 'carburant', type: 'carburant', grave: true, voix: 'panne' },
-    { id: 'critique', si: () => sim.etat <= 40, mot: 'Appareil', geste: 'Réparer', icone: 'avion', type: 'etat', grave: true, voix: 'critique' },
-    { id: 'vide', si: () => !sim.obus && !sim.missiles, mot: 'Munitions', geste: 'Réarmer', icone: 'munitions', type: 'munitions', grave: true, voix: 'vide' },
-    { id: 'menace', si: () => vue !== 'combat' && sim.contacts.some(c => c.dist < 0.45), mot: 'Menace', geste: 'Combat', icone: 'cible', grave: true, faire: () => aller('combat') },
-    { id: 'carburant', si: () => sim.carburant <= 25, mot: 'Carburant', geste: 'Ravitailler', icone: 'carburant', type: 'carburant', voix: 'carburant' },
-    { id: 'munitions', si: () => sim.munitions <= 25, mot: 'Munitions', geste: 'Réarmer', icone: 'munitions', type: 'munitions', voix: 'munitions' },
-  ];
-  let alerte = null;
-  function surveiller() {
-    /* pendant qu'un robot travaille, son alerte est réglée ; les autres attendent leur tour */
-    const a = vue === 'route' ? null : ALERTES.find(x => (!x.type || !sim.robot) && x.si()) || null;
-    if (a === alerte) return;
-    alerte = a;
-    if (a) { Son.alarme(!!a.grave); if (a.voix) Son.dire(a.voix, a.grave ? 3 : 2); }
-  }
-
-  /* ---------- affichages ---------- */
-  let vue = 'vol';
-  function aller(v) {
-    vue = v;
-    app.dataset.vue = v;
-    tous('#menu button').forEach(b => attribut(b, 'aria-current', b.dataset.vers === v ? 'page' : null));
-    sim.manche.x = sim.manche.y = 0;
-    relacherFeu();
-    if (v === 'route') { Son.taire(); Son.moteur(0, 0); demanderPosition(); }
-  }
-
-  /* ---------- route : la position dit si la voiture roule ---------- */
-  const route = { suivi: null, roule: false, vitesse: null, cap: null, vu: 0, rapides: 0, lentDepuis: 0, avant: null };
-  function demanderPosition() {
-    if (route.suivi !== null || !navigator.geolocation) return;
-    route.suivi = navigator.geolocation.watchPosition(surPosition, e => {
-      if (e.code === 1) { navigator.geolocation.clearWatch(route.suivi); route.suivi = null; }
-    }, { enableHighAccuracy: true, maximumAge: 1000 });
-  }
-  function surPosition(p) {
-    const { latitude: la, longitude: lo, speed, heading, accuracy } = p.coords, t = p.timestamp / 1000, r = Math.PI / 180;
-    let ms = speed, cap = heading;
-    const av = route.avant;
-    if (ms == null || Number.isNaN(ms)) {
-      /* certains navigateurs ne donnent pas la vitesse : on la déduit du déplacement */
-      if (av && t - av.t < 1) return;
-      if (av && t - av.t < 15) {
-        const dx = (lo - av.lo) * r * Math.cos(la * r) * 6371000, dy = (la - av.la) * r * 6371000, d = Math.hypot(dx, dy);
-        /* un déplacement plus petit que l'imprécision n'est pas un déplacement */
-        const reel = d > Math.min(30, Math.max(accuracy, av.precision) * 0.5);
-        ms = reel ? d / (t - av.t) : 0;
-        if (reel) cap = (Math.atan2(dx, dy) / r + 360) % 360;
-      }
-      route.avant = { la, lo, t, precision: accuracy };
-    }
-    if (ms == null || Number.isNaN(ms)) return;
-    route.vu = performance.now();
-    route.vitesse = Math.round(ms * 3.6);
-    if (cap != null && !Number.isNaN(cap) && route.vitesse > 5) route.cap = cap;
-
-    route.rapides = route.vitesse > 7 ? route.rapides + 1 : 0;
-    if (route.vitesse >= 3) route.lentDepuis = 0;
-    else if (!route.lentDepuis) route.lentDepuis = route.vu;
-    if (!route.roule && route.rapides >= 2) {
-      route.roule = true;
-      const deja = vue === 'route';
-      aller('route');
-      if (!deja) Son.dire('route', 3);
-    } else if (route.roule && route.lentDepuis && route.vu - route.lentDepuis > 5000) {
-      route.roule = false;
-      Son.dire('arret', 1);
-    }
-  }
-
-  /* ---------- commandes ---------- */
-  const clic = (el, f) => el.addEventListener('click', () => { Son.touche(); f(); });
-  tous('#menu button').forEach(b => clic(b, () => {
-    const v = b.dataset.vers;
-    const entree = v === 'route' && vue !== 'route';
-    aller(v);
-    if (entree) Son.dire('route', 2);
-  }));
-  clic($('radio'), () => {
-    if (alerte) return (alerte.faire || envoyer(alerte.type))();
-    Son.repeter();
+}
+function rendre(dt) {
+  choc = Math.max(0, choc - dt * 1.7); const k = calme ? 0 : choc * choc, sec = { x: (Math.random() - .5) * k * 2.4, y: (Math.random() - .5) * k * 2.4 };
+  monde.suivre(vol, dt, sec);
+  const c = monde.camera; c.updateMatrixWorld(); camInverse.copy(c.quaternion).invert(); vSoleil.copy(monde.u.uSoleil.value).applyQuaternion(camInverse);
+  monde.pts.material.uniforms.uH.value = foyer * ratio;
+  cockpit.animer({
+    vol, dt, touches: touches(), mode: camera, portee, soleil: vSoleil, secousse: { x: sec.x * 6, y: sec.y * 6 },
+    feu: { mot: TIR[vol.tir], actif: vol.tir === 'feu', jauge: vol.tir === 'visee' ? vol.verrou : 0 },
+    infos: { alerte, texte: radioTexte(), onde: Son.niveaux(7) },
   });
-  clic($('action'), () => sim.action());
-  clic($('gaz'), () => { sim.gaz = (sim.gaz + 1) % 3; });
-  clic($('reprendre'), () => aller('vol'));
-  tous('.arme').forEach(b => clic(b, () => sim.choisirArme(b.dataset.arme)));
-  tous('.tuile').forEach(b => clic(b, envoyer(b.dataset.robot)));
+  if (image++ % 3 === 0) monde.filmer(renderer, cockpit.film, camera);
+  renderer.clear(); renderer.render(monde.scene, c); renderer.clearDepth(); renderer.render(cockpit.scene, cockpit.cam);
+  const message = vol.sauvetage ? { texte: 'Remontez', rouge: true } : vol.decroche ? { texte: 'Décrochage', rouge: true } : vol.tir === 'feu' ? { texte: 'Feu', rouge: true } : null;
+  visee($('visee').getContext('2d'), { W: dispo.W, haut: dispo.vue, cy: axe, f: foyer, s: dispo.s, vol, projeter, message: enMarche ? message : null });
+}
 
-  let rafale = null;
-  function relacherFeu() { clearInterval(rafale); rafale = null; }
-  function presserFeu() {
-    relacherFeu();
-    sim.tirer();
-    if (sim.arme === 'canon') rafale = setInterval(() => sim.arme === 'canon' ? sim.tirer() : relacherFeu(), 110);
+/* ---------- route : la position dit si la voiture roule ---------- */
+const route = { suivi: null, roule: false, vitesse: null, cap: null, vu: 0, rapides: 0, lentDepuis: 0, avant: null };
+function entrerRoute() {
+  if (enRoute) return;
+  enRoute = true; $('route').hidden = false; $('reglages').hidden = true; lacher(); Son.taire(); Son.moteur(0, 0); demanderPosition(); Son.dire('route', 3);
+}
+function quitterRoute() { if (route.roule) return; enRoute = false; $('route').hidden = true; }
+function demanderPosition() {
+  if (route.suivi !== null || !navigator.geolocation) return;
+  route.suivi = navigator.geolocation.watchPosition(surPosition, e => {
+    if (e.code === 1) { navigator.geolocation.clearWatch(route.suivi); route.suivi = null; }
+  }, { enableHighAccuracy: true, maximumAge: 1000 });
+}
+function surPosition(p) {
+  const { latitude: la, longitude: lo, speed, heading, accuracy } = p.coords, t = p.timestamp / 1000, r = Math.PI / 180, av = route.avant;
+  let ms = speed, cap = heading;
+  if (ms == null || Number.isNaN(ms)) {
+    /* certains navigateurs ne donnent pas la vitesse : on la déduit du déplacement */
+    if (av && t - av.t < 1) return;
+    if (av && t - av.t < 15) {
+      const dx = (lo - av.lo) * r * Math.cos(la * r) * 6371000, dy = (la - av.la) * r * 6371000, d = Math.hypot(dx, dy);
+      /* un déplacement plus petit que l'imprécision n'est pas un déplacement */
+      const vrai = d > Math.min(30, Math.max(accuracy, av.precision) * .5);
+      ms = vrai ? d / (t - av.t) : 0; if (vrai) cap = (Math.atan2(dx, dy) / r + 360) % 360;
+    }
+    route.avant = { la, lo, t, precision: accuracy };
   }
-  $('feu').addEventListener('pointerdown', e => { e.preventDefault(); presserFeu(); });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('feu').addEventListener(ev, relacherFeu);
-  window.addEventListener('blur', relacherFeu);
+  if (ms == null || Number.isNaN(ms)) return;
+  route.vu = performance.now(); route.vitesse = Math.round(ms * 3.6);
+  if (cap != null && !Number.isNaN(cap) && route.vitesse > 5) route.cap = cap;
+  route.rapides = route.vitesse > 7 ? route.rapides + 1 : 0;
+  if (route.vitesse >= 3) route.lentDepuis = 0; else if (!route.lentDepuis) route.lentDepuis = route.vu;
+  if (!route.roule && route.rapides >= 2) { route.roule = true; entrerRoute(); }
+  else if (route.roule && route.lentDepuis && route.vu - route.lentDepuis > 5000) { route.roule = false; Son.dire('arret', 1); }
+}
+function afficherRoute() {
+  $('route').classList.toggle('roule', route.roule);
+  const heure = route.vitesse == null, frais = performance.now() - route.vu < 10000;
+  /* sans position, la page reste utile : elle donne l'heure */
+  texte($('route-chiffre'), heure ? new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : frais ? route.vitesse : '--');
+  texte($('route-unite'), heure ? '' : 'km/h'); texte($('route-cap'), heure || route.cap == null ? '' : cardinal(route.cap));
+}
 
-  /* tout l'horizon sert de manche : on appuie du côté où l'on veut aller */
-  const scene = $('scene');
-  let doigt = null;
-  const piloter = e => {
-    const r = scene.getBoundingClientRect(), borne = v => Math.max(-1, Math.min(1, v));
-    let x = borne((e.clientX - r.left - r.width / 2) / (r.width * 0.35)), y = borne(-(e.clientY - r.top - r.height * 0.46) / (r.height * 0.3));
-    if (Math.abs(x) < 0.2) x = 0;
-    if (Math.abs(y) < 0.2) y = 0;
-    sim.manche.x = x; sim.manche.y = y;
+/* ---------- commandes ---------- */
+let rafale = null;
+function relacherFeu() { clearInterval(rafale); rafale = null; if (cockpit) cockpit.enfonce.feu = false; }
+function presserFeu() {
+  relacherFeu(); cockpit.enfonce.feu = true; vol.tirer();
+  if (vol.arme === 'canon') rafale = setInterval(() => vol.arme === 'canon' ? vol.tirer() : relacherFeu(), 90);
+}
+function lacher() { relacherFeu(); vol.manche.x = vol.manche.y = 0; vol.manche.tenu = false; for (const n in cockpit.enfonce) cockpit.enfonce[n] = false; }
+
+function brancher() {
+  const ACTIONS = {
+    bandeau: () => alerte ? vol.envoyerRobot(alerte.type) : Son.repeter(),
+    radar: () => { portee = portee === 10000 ? 5000 : 10000; },
+    camera: () => { camera = camera === 'cible' ? 'avion' : 'cible'; },
+    manoeuvre: () => vol.manoeuvre(), moteur: () => vol.basculerMoteur(), train: () => vol.basculerTrain(),
+    volets: () => { vol.volets = !vol.volets; }, auto: () => { vol.auto = !vol.auto; },
+    arme: () => { vol.arme = vol.arme === 'missile' ? 'canon' : 'missile'; },
+    son: () => Son.basculer('actif'), reglages: () => { lacher(); $('reglages').hidden = false; },
   };
-  scene.addEventListener('pointerdown', e => { doigt = e.pointerId; scene.setPointerCapture(doigt); piloter(e); });
-  scene.addEventListener('pointermove', e => { if (e.pointerId === doigt) piloter(e); });
-  for (const ev of ['pointerup', 'pointercancel']) scene.addEventListener(ev, e => {
-    if (e.pointerId === doigt) { doigt = null; sim.manche.x = sim.manche.y = 0; }
-  });
+  for (const n in ACTIONS) {
+    const e = zone(n);
+    e.addEventListener('pointerdown', () => { cockpit.enfonce[n] = true; });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(ev, () => { cockpit.enfonce[n] = false; });
+    e.addEventListener('click', () => { ACTIONS[n](); Son.touche(); });
+  }
+  tous('[data-robot]').forEach(e => e.addEventListener('click', () => { Son.touche(); vol.envoyerRobot(e.dataset.robot); }));
+
+  zone('feu').addEventListener('pointerdown', e => { e.preventDefault(); presserFeu(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) zone('feu').addEventListener(ev, relacherFeu);
+  addEventListener('blur', lacher);
+
+  const glisser = (el, bouge, fin) => {
+    let doigt = null;
+    el.addEventListener('pointerdown', e => { e.preventDefault(); doigt = e.pointerId; el.setPointerCapture(doigt); bouge(e, el.getBoundingClientRect()); });
+    el.addEventListener('pointermove', e => { if (e.pointerId === doigt) bouge(e, el.getBoundingClientRect()); });
+    for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, e => { if (e.pointerId === doigt) { doigt = null; fin?.(); } });
+  };
+  const gaz = v => { vol.gaz = Math.max(0, Math.min(1, v)); vol.gazMain = 8; };
+  glisser(zone('gaz'), (e, r) => gaz(1 - (e.clientY - r.top - r.height * .18) / (r.height * .64)));
+  zone('gaz').addEventListener('keydown', e => { const d = { ArrowUp: .1, ArrowDown: -.1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); gaz(vol.gaz + d); } });
+  const courbe = v => Math.sign(v) * Math.max(0, Math.min(1, Math.abs(v)) - .08) / .92;
+  glisser(zone('manche'), (e, r) => {
+    const R = Math.min(r.width, r.height) * .4;
+    vol.manche.x = courbe((e.clientX - r.left - r.width / 2) / R); vol.manche.y = courbe(-(e.clientY - r.top - r.height / 2) / R); vol.manche.tenu = true;
+  }, () => { vol.manche.x = vol.manche.y = 0; vol.manche.tenu = false; });
 
   /* réglages */
-  $('muet').addEventListener('click', () => { Son.basculer('actif'); Son.touche(); });
-  clic($('moins'), () => Son.regler(-1));
-  clic($('plus'), () => Son.regler(1));
-  tous('[data-reglage]').forEach(b => clic(b, () => {
-    const nom = b.dataset.reglage;
-    Son.basculer(nom);
-    if ((nom === 'voix' && Son.reglages.voix) || nom === 'radio') { Son.taire(); Son.dire('essai', 2); }
+  const clic = (id, f) => $(id).addEventListener('click', () => { f(); Son.touche(); });
+  clic('moins', () => Son.regler(-1)); clic('plus', () => Son.regler(1)); clic('fermer', () => { $('reglages').hidden = true; });
+  clic('vers-route', entrerRoute); clic('reprendre', quitterRoute);
+  clic('heure', () => { const h = Object.keys(HEURES); changerHeure(h[(h.indexOf(ambiance) + 1) % 3]); });
+  tous('[data-reglage]').forEach(b => b.addEventListener('click', () => {
+    const n = b.dataset.reglage; Son.basculer(n); Son.touche();
+    if ((n === 'voix' && Son.reglages.voix) || n === 'radio') { Son.taire(); Son.dire('essai', 2); }
   }));
-  function ambiance(a) {
-    document.documentElement.dataset.ambiance = a;
-    $('ambiance').setAttribute('aria-pressed', a === 'jour');
-    document.querySelector('meta[name=theme-color]').content = a === 'jour' ? '#dfe5ea' : '#080b0f';
-    Dessin.couleurs();
-    try { localStorage.setItem('planche-ambiance', a); } catch { /* stockage refusé */ }
-  }
-  clic($('ambiance'), () => ambiance(document.documentElement.dataset.ambiance === 'jour' ? 'nuit' : 'jour'));
-
-  $('onde').innerHTML = '<i></i>'.repeat(6);
-  Son.ecouter(r => {
-    repliqueTexte = r[1];
-    if (r[0].startsWith('mission')) missionTexte = r[1];
-  }, r => {
-    $('muet').setAttribute('aria-pressed', r.actif);
-    $('muet').querySelector('use').setAttribute('href', r.actif ? '#i-son' : '#i-muet');
+  Son.ecouter(r => { repliqueTexte = r[1]; if (r[0].startsWith('mission')) missionTexte = r[1]; }, r => {
     tous('[data-reglage]').forEach(b => b.setAttribute('aria-pressed', r[b.dataset.reglage]));
     tous('#barres i').forEach((i, n) => i.classList.toggle('on', r.actif && n < r.volume));
     $('barres').setAttribute('aria-label', 'Volume ' + r.volume + ' sur ' + Son.VOLUME_MAX);
   });
 
-  /* ---------- rendu ---------- */
-  const MOTS = { parc: 'Décoller', decollage: 'Décollage', vol: 'Atterrir', retour: 'Remonter' };
-  const TIR = { sol: 'Au sol', vide: 'Vide', libre: 'Ciel libre', visee: 'Visée', feu: 'Feu' };
-  const barresGaz = tous('#gaz i'), barresOnde = tous('#onde i');
+  /* clavier, pour essayer sur un ordinateur */
+  const FL = { ArrowUp: ['y', 1], ArrowDown: ['y', -1], ArrowLeft: ['x', -1], ArrowRight: ['x', 1] }, bas = new Set();
+  addEventListener('keydown', e => {
+    if (!enMarche || enRoute) return;
+    if (e.key === 'Escape') $('reglages').hidden = true;
+    if (!$('reglages').hidden) return;
+    if (FL[e.key]) { e.preventDefault(); bas.add(e.key); vol.manche[FL[e.key][0]] = FL[e.key][1]; vol.manche.tenu = true; }
+    else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) presserFeu(); }
+  });
+  addEventListener('keyup', e => {
+    if (FL[e.key]) { bas.delete(e.key); vol.manche[FL[e.key][0]] = 0; if (!bas.size) vol.manche.tenu = false; }
+    if (e.code === 'Space') { e.preventDefault(); relacherFeu(); }
+  });
 
-  function afficherBandeau() {
-    const b = $('radio'), parle = Son.parle();
-    attribut(b, 'data-alerte', alerte ? (alerte.grave ? 'danger' : 'attention') : null);
-    b.classList.toggle('parle', parle && !alerte);
-    attribut($('radio-icone').firstElementChild, 'href', '#i-' + (alerte ? alerte.icone : 'radio'));
-    if (alerte) { texte($('radio-texte'), alerte.mot); texte($('radio-action'), alerte.geste); }
-    else if (parle) texte($('radio-texte'), repliqueTexte);
-    else {
-      texte($('radio-texte'), vue === 'route' ? (route.roule ? 'En route' : 'À l’arrêt')
-        : { parc: 'Au sol', decollage: 'Décollage', vol: missionTexte || 'En vol', retour: 'Retour base' }[sim.phase]);
-    }
-    const n = parle && Son.niveaux(barresOnde.length);
-    if (n) barresOnde.forEach((el, i) => { el.style.transform = `scaleY(${Math.max(0.12, n[i]).toFixed(2)})`; });
-  }
-
-  const VUES = {
-    vol(dt) {
-      Dessin.horizon(scene, sim, dt);
-      texte($('vitesse'), milliers(Math.round(sim.vitesse / 10) * 10));
-      texte($('altitude'), milliers(Math.round(sim.altitude / 10) * 10));
-      texte($('cap'), cardinal(sim.cap));
-      texte($('action'), MOTS[sim.phase]);
-      $('action').disabled = sim.phase === 'decollage' || (sim.phase === 'retour' && (sim.altitude <= 60 || !sim.carburant));
-      $('vue-vol').classList.toggle('pilotable', sim.phase === 'vol');
-      barresGaz.forEach((b, i) => b.classList.toggle('on', i <= sim.gaz));
-      $('gaz').classList.toggle('plein', sim.gaz === 2);
-    },
-    combat() {
-      Dessin.radar($('radar'), sim, performance.now() / 1000);
-      attribut($('feu'), 'data-tir', sim.tir);
-      texte($('feu-mot'), TIR[sim.tir]);
-      $('feu-jauge').style.transform = `scaleY(${sim.tir === 'visee' ? sim.verrou.toFixed(2) : 0})`;
-      texte($('n-missiles'), sim.missiles); texte($('n-obus'), Math.ceil(sim.obus));
-      tous('.arme').forEach(b => {
-        const canon = b.dataset.arme === 'canon';
-        attribut(b, 'aria-pressed', sim.arme === b.dataset.arme);
-        b.classList.toggle('vide', !(canon ? sim.obus : sim.missiles));
-      });
-    },
-    soutien() {
-      tous('.tuile').forEach(b => {
-        const type = b.dataset.robot, v = Math.round(sim[type]);
-        attribut(b, 'data-niveau', type === 'etat' ? niveau(v, 75, 40) : niveau(v));
-        b.classList.toggle('robot', sim.robot?.type === type);
-        b.querySelector('.niveau').style.transform = `scaleY(${v / 100})`;
-        texte(b.querySelector('b'), v);
-      });
-      tous('#silhouette path').forEach(p => {
-        const d = sim.degats[p.dataset.zone];
-        attribut(p, 'data-abime', d >= 60 ? 'danger' : d >= 15 ? 'attention' : null);
-      });
-    },
-    route() {
-      app.classList.toggle('roule', route.roule);
-      const frais = route.vitesse != null && performance.now() - route.vu < 10000;
-      const heure = route.vitesse == null;
-      /* sans position, la page reste utile : elle donne l'heure */
-      texte($('route-chiffre'), heure ? new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : frais ? route.vitesse : '--');
-      texte($('route-unite'), heure ? '' : 'km/h');
-      texte($('route-cap'), route.cap == null || heure ? '' : cardinal(route.cap));
-    },
-    reglages() {},
-  };
-
-  let avant = 0, enMarche = false;
-  function boucle(t) {
-    const dt = Math.min(0.06, (t - avant) / 1000); avant = t;
-    if (enMarche) {
-      if (vue !== 'route') { sim.avancer(dt); Son.moteur(sim.regime, sim.vitesse); app.classList.remove('roule'); }
-      surveiller();
-      VUES[vue](dt);
-      afficherBandeau();
-    } else {
-      Dessin.horizon($('scene-accueil'), { cap: t / 900 % 360, assiette: 4, roulis: Math.sin(t / 4000) * 5, altitude: 900, vitesse: 300 }, dt);
-    }
-    requestAnimationFrame(boucle);
-  }
-
-  clic($('demarrer'), () => {
-    Son.demarrer(); Son.reveiller();
-    $('accueil').hidden = true; app.inert = false; enMarche = true;
+  $('demarrer').addEventListener('click', () => {
+    Son.demarrer(); Son.reveiller(); enMarche = true; $('zones').inert = false; $('accueil').classList.add('parti');
     if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-    demanderPosition();
-    if (!route.roule) { aller('vol'); Son.dire('parc', 0); }
+    demanderPosition(); vol.basculerMoteur(); Son.taire(); Son.dire('parc', 1);
   });
   for (const ev of ['pointerdown', 'visibilitychange']) document.addEventListener(ev, Son.reveiller);
+  let attente; addEventListener('resize', () => { clearTimeout(attente); attente = setTimeout(mesurer, 120); });
+}
 
-  /* clavier, pour essayer sur un ordinateur */
-  const FLECHES = { ArrowUp: ['y', 1], ArrowDown: ['y', -1], ArrowLeft: ['x', -1], ArrowRight: ['x', 1] };
-  window.addEventListener('keydown', e => {
-    if (!enMarche || route.roule) return;
-    if (FLECHES[e.key] && vue === 'vol') { const [axe, v] = FLECHES[e.key]; sim.manche[axe] = v; e.preventDefault(); }
-    else if (e.code === 'Space' && vue === 'combat' && !e.repeat) { e.preventDefault(); presserFeu(); }
-    else if (e.key >= '1' && e.key <= '5') tous('#menu button')[e.key - 1].click();
-  });
-  window.addEventListener('keyup', e => {
-    if (FLECHES[e.key]) sim.manche[FLECHES[e.key][0]] = 0;
-    if (e.code === 'Space') relacherFeu();
-  });
-
-  let depart = 'nuit';
-  try { depart = localStorage.getItem('planche-ambiance') || depart; } catch { /* idem */ }
-  ambiance(depart === 'jour' ? 'jour' : 'nuit');
-  requestAnimationFrame(boucle);
-
-  window.Planche = { sim, route, aller };      /* pour la console et les essais */
-})();
+async function lancer() {
+  await Promise.all([600, 700].map(g => document.fonts.load(g + ' 40px Barlow').catch(() => {})));
+  try { renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true, powerPreference: 'high-performance' }); }
+  catch { texte($('demarrer'), '3D indisponible'); texte(document.querySelector('#accueil p'), 'Ce navigateur n’affiche pas la 3D. Essayez avec un autre navigateur.'); return; }
+  renderer.autoClear = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; ratio = Math.min(2, devicePixelRatio || 1);
+  const relief = creerRelief();
+  vol = new Vol(relief, annoncer); monde = new Monde(relief); cockpit = new Cockpit(renderer);
+  changerHeure(ambiance); mesurer(); brancher();
+  window.Planche = { vol, monde, cockpit, route, rendre, mesurer, changerHeure };      /* pour la console et les essais */
+  texte($('demarrer'), 'Démarrer'); $('demarrer').disabled = false;
+  requestAnimationFrame(t => { avant = t; boucle(t); });
+}
+lancer();

@@ -1,202 +1,60 @@
 @font-face{font-family:Barlow; font-weight:500; src:url(../polices/barlow-500.woff2) format('woff2'); font-display:swap}
 @font-face{font-family:Barlow; font-weight:600; src:url(../polices/barlow-600.woff2) format('woff2'); font-display:swap}
 @font-face{font-family:Barlow; font-weight:700; src:url(../polices/barlow-700.woff2) format('woff2'); font-display:swap}
-
-/* Le vert, l'ambre et le rouge ne servent qu'à dire « bon », « attention », « agir ». */
-:root{
-  --fond:#080b0f; --boite:#151b22; --boite-2:#222b35; --encre:#f5f8fa; --sourdine:#a3b3c0;
-  --choix:#f5f8fa; --sur-choix:#0a0e12;
-  --bon:#4fe3b0; --attention:#ffb02e; --danger:#ff5346;
-  --plein-bon:#12614b; --plein-attention:#8a5700; --plein-danger:#b8261c;
-  --ciel-haut:#060a12; --ciel-bas:#2f6f9c; --lueur:#c9ecff; --sol:#070b10; --crete:#0f2233; --grille:120,200,240;
-  --ecart:12px; --rayon:20px; color-scheme:dark;
-}
-[data-ambiance=jour]{
-  --fond:#dfe5ea; --boite:#fff; --boite-2:#cfd8df; --encre:#0c1217; --sourdine:#475560;
-  --choix:#0c1217; --sur-choix:#fff;
-  --bon:#00795a; --attention:#a35f00; --danger:#c8201a;
-  --plein-bon:#8fe0c3; --plein-attention:#ffc65c; --plein-danger:#ff9a90;
-  --ciel-haut:#5fa9d8; --ciel-bas:#e4f3fb; --lueur:#fff; --sol:#aebcc4; --crete:#7f9cae; --grille:30,60,80;
-  color-scheme:light;
-}
-*{box-sizing:border-box; margin:0; min-width:0; min-height:0; -webkit-tap-highlight-color:transparent}
-html,body{height:100%; overflow:hidden; background:var(--fond); color:var(--encre);
-  font:600 24px/1.1 Barlow,'Arial Narrow',system-ui,sans-serif; -webkit-user-select:none; user-select:none; touch-action:manipulation}
-button{font:inherit; color:inherit; background:var(--boite); border:0; border-radius:var(--rayon); cursor:pointer; padding:0; position:relative; overflow:hidden}
-button:active:not(:disabled){filter:brightness(1.25)}
-[data-ambiance=jour] button:active:not(:disabled){filter:brightness(.88)}
-button:focus-visible{outline:4px solid var(--lueur); outline-offset:-4px}
-svg{width:48px; height:48px; display:block; flex:none}
+/* Le cockpit lui-même est dessiné en 3D (js/cockpit.js). Ici : les zones tactiles,
+   les réglages, le mode Route et l'accueil. */
+:root{--encre:#eaf6ff; --sourdine:#9db4c3; --cyan:#6fd8ff; --verre:rgba(9,20,28,.86); --ligne:rgba(111,216,255,.34); color-scheme:dark}
+*{box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent}
+html,body{height:100%; overflow:hidden; background:#05080c; color:var(--encre); font:600 26px/1.1 Barlow,'Arial Narrow',system-ui,sans-serif;
+  -webkit-user-select:none; user-select:none; touch-action:none}
 [hidden]{display:none!important}
+button{font:inherit; color:inherit; cursor:pointer; touch-action:manipulation}
+svg{display:block; flex:none}
+#app,#app canvas,#zones,#fondu{position:absolute; top:0; right:0; bottom:0; left:0}
+#app canvas{width:100%; height:100%; display:block}
+#visee{pointer-events:none; transition:opacity .9s}
+#app:has(#zones[inert]) #visee{opacity:0}
+#zones > *{position:absolute; background:none; border:0; padding:0; border-radius:14px; touch-action:none; cursor:pointer; outline-offset:-3px}
+#zones > :focus-visible{outline:3px solid var(--cyan)}
+#fondu{background:#000; opacity:0; pointer-events:none; transition:opacity .6s}
+#fondu.noir{opacity:1}
 
-/* ---------- ossature ---------- */
-#app{position:fixed; top:0; right:0; bottom:0; left:0; display:grid; gap:var(--ecart);
-  padding:max(var(--ecart),env(safe-area-inset-top)) max(var(--ecart),env(safe-area-inset-right)) max(var(--ecart),env(safe-area-inset-bottom)) max(var(--ecart),env(safe-area-inset-left));
-  grid-template:88px minmax(0,1fr) / 124px minmax(0,1fr); grid-template-areas:"menu bandeau" "menu main"}
-#menu{grid-area:menu; display:grid; grid-auto-rows:minmax(0,1fr); gap:var(--ecart)}
-#menu button{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:var(--sourdine); font-size:23px}
-#menu button[aria-current]{background:var(--choix); color:var(--sur-choix)}
-main{grid-area:main; position:relative}
-.vue{position:absolute; top:0; right:0; bottom:0; left:0; display:none; gap:var(--ecart)}
-[data-vue=vol] #vue-vol,[data-vue=combat] #vue-combat,[data-vue=soutien] #vue-soutien,[data-vue=route] #vue-route,[data-vue=reglages] #vue-reglages{display:grid}
-
-/* ---------- bandeau : radio, ou alerte à traiter d'un geste ---------- */
-#bandeau{grid-area:bandeau; display:grid; grid-template-columns:minmax(0,1fr) 112px; gap:var(--ecart)}
-#radio{display:flex; align-items:center; gap:20px; padding:0 24px; text-align:left; font-size:34px}
-#radio-texte{flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-#onde{display:none; align-items:center; gap:5px; width:48px; height:48px; flex:none}
-#onde i{flex:1; height:100%; border-radius:4px; background:var(--bon); transform:scaleY(.12)}
-#radio.parle #onde{display:flex} #radio.parle #radio-icone{display:none}
-#radio-icone{color:var(--sourdine)}
-#radio-action{display:none; font-size:28px; font-weight:700; white-space:nowrap}
-#radio[data-alerte]{color:#130a00; background:#ffb02e; font-weight:700}
-#radio[data-alerte=danger]{color:#fff; background:#c9281d}
-#radio[data-alerte] #onde{display:none} #radio[data-alerte] #radio-icone{display:block; color:inherit}
-#radio[data-alerte] #radio-action{display:block}
-#muet{display:grid; place-items:center}
-#muet[aria-pressed=false]{background:var(--plein-danger)}
-
-/* ---------- vol ---------- */
-#vue-vol canvas{position:absolute; width:100%; height:100%; border-radius:var(--rayon); touch-action:none}
-#vue-vol > div{pointer-events:none}
-.mesure{position:absolute; top:44%; transform:translateY(-50%); display:grid; gap:4px}
-.mesure b{font-size:min(17vh,11.5vw); line-height:.86; font-weight:700; letter-spacing:-.01em}
-.mesure span{font-size:28px; opacity:.85}
-#m-vitesse{left:4%} #m-altitude{right:4%; text-align:right}
-#cap{position:absolute; top:16px; left:50%; transform:translateX(-50%); font-size:52px; font-weight:700}
-#chevrons svg{position:absolute; width:60px; height:60px; opacity:0; transition:opacity .3s}
-.pilotable #chevrons svg{opacity:.75}
-#chevrons .haut{left:50%; top:80px; margin-left:-30px}
-#chevrons .bas{left:50%; bottom:140px; margin-left:-30px; transform:rotate(180deg)}
-#chevrons .gauche{left:16px; bottom:132px; transform:rotate(-90deg)}
-#chevrons .droite{right:16px; bottom:132px; transform:rotate(90deg)}
-#commandes{position:absolute; left:16px; right:16px; bottom:16px; height:104px; display:grid; grid-template-columns:1.3fr 1fr; gap:var(--ecart)}
-#commandes button{pointer-events:auto; font-size:38px; font-weight:700}
-#action{background:var(--choix); color:var(--sur-choix)}
-#action:disabled{background:var(--boite); color:var(--sourdine)}
-#gaz{display:flex; align-items:flex-end; gap:10px; padding:22px 28px}
-#gaz span{flex:1; text-align:left; align-self:center}
-#gaz i{width:26px; height:34%; border-radius:6px; background:var(--boite-2)}
-#gaz i:nth-of-type(2){height:67%} #gaz i:nth-of-type(3){height:100%}
-#gaz i.on{background:var(--encre)} #gaz.plein i.on{background:var(--attention)}
-
-/* ---------- combat ---------- */
-#vue-combat{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
-#radar{width:100%; height:100%; border-radius:var(--rayon); background:var(--boite)}
-#armes{display:grid; gap:var(--ecart); grid-template:minmax(0,1.9fr) minmax(0,1fr) / 1fr 1fr}
-#feu{grid-column:1/-1; font-size:min(15vh,8.5vw); font-weight:700; color:var(--sourdine)}
-#feu-mot{position:relative}
-#feu-jauge{position:absolute; top:0; right:0; bottom:0; left:0; background:var(--plein-attention); transform:scaleY(0); transform-origin:bottom}
-#feu[data-tir=sol],#feu[data-tir=libre]{font-size:min(9vh,6vw)}
-#feu[data-tir=visee],#feu[data-tir=vide]{color:var(--encre)}
-#feu[data-tir=vide]{background:var(--plein-danger)}
-#feu[data-tir=feu]{background:#e2281b; color:#fff}
-#feu[data-tir=feu] #feu-jauge{display:none}
-.arme{display:grid; align-content:center; justify-items:center; gap:6px; color:var(--sourdine); font-size:26px}
-.arme b{font-size:min(10vh,60px); line-height:.9}
-.arme[aria-pressed=true]{background:var(--choix); color:var(--sur-choix)}
-.arme.vide b{color:var(--danger)}
-
-/* ---------- soutien : la boîte se remplit, la couleur dit s'il faut agir ---------- */
-#vue-soutien{grid-template-columns:repeat(3,minmax(0,1fr))}
-.tuile{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; font-size:30px}
-.tuile > *{position:relative}
-.tuile svg{width:min(17vh,96px); height:min(17vh,96px)}
-.tuile b{font-size:min(17vh,10vw); line-height:.86; font-weight:700}
-.tuile .niveau{position:absolute; left:0; right:0; bottom:0; top:0; background:var(--plein-bon); transform-origin:bottom}
-.tuile[data-niveau=attention] .niveau{background:var(--plein-attention)}
-.tuile[data-niveau=danger] .niveau{background:var(--plein-danger)}
-.tuile[data-niveau=danger]{box-shadow:inset 0 0 0 6px var(--danger)}
-#silhouette path{fill:var(--encre)}
-#silhouette path[data-abime=attention]{fill:var(--attention)} #silhouette path[data-abime=danger]{fill:var(--danger)}
-.tuile.robot::after{content:""; position:absolute; left:0; right:0; top:0; height:14px;
-  background:repeating-linear-gradient(110deg,var(--encre) 0 22px,transparent 22px 44px); background-size:47px 100%; animation:defile .6s linear infinite}
-@keyframes defile{to{background-position:47px 0}}
-
-/* ---------- route : rien à toucher, un seul chiffre ---------- */
-#vue-route{place-content:center; justify-items:center; background:var(--fond)}
-#route-cap{font-size:64px; font-weight:700; color:var(--sourdine); min-height:70px}
-#route-chiffre{font-size:min(52vh,32vw); line-height:.8; font-weight:700; letter-spacing:-.02em}
-#route-unite{font-size:44px; color:var(--sourdine); min-height:48px}
-#reprendre{height:104px; padding:0 48px; margin-top:20px; font-size:36px; font-weight:700; background:var(--choix); color:var(--sur-choix)}
-.roule #menu{display:none}
-.roule{grid-template-columns:0 minmax(0,1fr)!important; column-gap:0!important}
-.roule #reprendre{visibility:hidden}
-
-/* ---------- réglages ---------- */
-#vue-reglages{grid-template:minmax(0,1fr) minmax(0,1fr) / repeat(4,minmax(0,1fr))}
-#volume{grid-column:1/-1; display:grid; grid-template-columns:minmax(110px,1fr) 2fr minmax(110px,1fr); gap:var(--ecart)}
-#volume button{display:grid; place-items:center} #volume svg{width:80px; height:80px}
-#barres{display:flex; align-items:flex-end; gap:12px; padding:24px; background:var(--boite); border-radius:var(--rayon)}
-#barres i{flex:1; border-radius:8px; background:var(--boite-2); height:28%}
+/* réglages : une plaque de verre devant le cockpit */
+#reglages{position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(94vw,980px); height:min(90vh,640px); padding:16px;
+  display:grid; gap:12px; grid-template:1.1fr 1fr 1fr / repeat(3,minmax(0,1fr)); border-radius:28px; background:var(--verre); border:1.5px solid var(--ligne);
+  box-shadow:0 30px 90px rgba(0,0,0,.7), inset 0 1px 0 rgba(200,240,255,.22); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px)}
+#volume{grid-column:1/-1; display:grid; grid-template-columns:minmax(86px,1fr) 2fr minmax(86px,1fr); gap:12px; min-height:0}
+#reglages button{border:1.5px solid rgba(111,216,255,.16); border-radius:16px; color:var(--sourdine); padding:6px; min-width:0; min-height:0;
+  background:linear-gradient(#1c2a34,#0d161d); box-shadow:inset 0 1px 0 rgba(200,240,255,.14), 0 4px 10px rgba(0,0,0,.45)}
+#reglages button:active{transform:translateY(2px)}
+#volume button{display:grid; place-items:center; color:var(--encre)} #volume svg{width:64px; height:64px}
+#barres{display:flex; align-items:flex-end; gap:10px; padding:14px 18px; min-height:0}
+#barres i{flex:1; border-radius:6px; background:rgba(111,216,255,.12); height:28%}
 #barres i:nth-child(2){height:46%} #barres i:nth-child(3){height:64%} #barres i:nth-child(4){height:82%} #barres i:nth-child(5){height:100%}
-#barres i.on{background:var(--encre)}
-.bascule{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; font-size:28px; color:var(--sourdine)}
-.bascule svg{width:min(12vh,72px); height:min(12vh,72px)}
-.bascule[aria-pressed=true]{background:var(--choix); color:var(--sur-choix)}
+#barres i.on{background:linear-gradient(#9be8ff,#2fa9dc); box-shadow:0 0 16px rgba(80,200,255,.5)}
+.bascule{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px}
+.bascule svg{width:min(8vh,50px); height:min(8vh,50px)}
+#reglages .bascule[aria-pressed=true]{color:#7ff5c8; border-color:rgba(84,240,176,.6); background:linear-gradient(#143a35,#0a1f1f); box-shadow:inset 0 0 26px rgba(84,240,176,.2), 0 4px 10px rgba(0,0,0,.45)}
+#heure,#vers-route,#fermer{color:var(--encre)!important}
 
-/* ---------- accueil ---------- */
-#accueil{position:fixed; top:0; right:0; bottom:0; left:0; z-index:9; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:9vh 24px 6vh; text-align:center}
-#accueil > *{position:relative}
-#scene-accueil{position:absolute!important; top:0; left:0; width:100%; height:100%}
-#accueil h1{font-size:min(15vh,11vw); line-height:.95; font-weight:700; letter-spacing:-.01em}
-#demarrer{width:min(620px,86vw); height:min(24vh,190px); font-size:64px; font-weight:700; background:var(--choix); color:var(--sur-choix); border-radius:32px}
-#accueil p{font-size:24px; line-height:1.3; max-width:30em}
+/* route : rien à toucher, un seul chiffre */
+#route{position:fixed; top:0; right:0; bottom:0; left:0; z-index:5; display:grid; place-content:center; justify-items:center; background:radial-gradient(circle at 50% 45%,#0b1a24,#04070a 70%)}
+#route-cap{font-size:60px; font-weight:700; color:var(--cyan); min-height:66px}
+#route-chiffre{font-size:min(54vh,34vw); line-height:.82; font-weight:700; letter-spacing:-.02em}
+#route-unite{font-size:44px; color:var(--sourdine); min-height:50px}
+#reprendre,#demarrer{border:2px solid rgba(255,190,120,.75); border-radius:22px; font-weight:700; color:#fff; background:linear-gradient(#ff9a3d,#d9480f);
+  box-shadow:inset 0 2px 0 rgba(255,235,200,.55), 0 0 50px rgba(255,130,50,.45), 0 12px 30px rgba(0,0,0,.5)}
+#reprendre{height:96px; padding:0 48px; margin-top:16px; font-size:36px} .roule #reprendre{visibility:hidden}
 
-/* ---------- impact ---------- */
-#app.impact::after{content:""; position:absolute; top:0; right:0; bottom:0; left:0; pointer-events:none; box-shadow:inset 0 0 0 18px var(--danger); animation:impact .5s ease-out both}
-@keyframes impact{to{opacity:0}}
+#accueil{position:fixed; top:0; right:0; bottom:0; left:0; z-index:4; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:8vh 24px 5vh; text-align:center;
+  background:linear-gradient(rgba(3,7,12,.35),rgba(3,7,12,.05) 35%,rgba(3,7,12,.8)); transition:opacity .9s, visibility .9s}
+#accueil.parti{opacity:0; visibility:hidden}
+#accueil h1{font-size:min(15vh,11vw); line-height:.95; font-weight:700; letter-spacing:-.01em; text-shadow:0 4px 40px rgba(0,10,20,.7)}
+#demarrer{width:min(560px,84vw); height:min(22vh,160px); font-size:min(60px,13vw)} #demarrer:disabled{filter:saturate(.2) brightness(.7)}
+#accueil p{font-size:min(24px,5vw); line-height:1.3; max-width:32em; text-shadow:0 2px 12px #000}
 
-/* ---------- écrans étroits ou portrait : le menu passe en bas ---------- */
-@media (max-width:700px),(max-aspect-ratio:9/10){
-  #app{grid-template:84px minmax(0,1fr) 100px / minmax(0,1fr); grid-template-areas:"bandeau" "main" "menu"}
-  #menu{grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); grid-auto-rows:auto}
-  .roule{grid-template:84px minmax(0,1fr) / minmax(0,1fr)!important; grid-template-areas:"bandeau" "main"!important}
-  .mesure{top:30%}
-  #armes{grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}
-  #feu[data-tir]{font-size:min(9vh,16vw)}
-  #vue-combat{grid-template:minmax(0,1.15fr) minmax(0,1fr) / minmax(0,1fr)}
-  #vue-soutien{grid-template:repeat(3,minmax(0,1fr)) / minmax(0,1fr)}
-  .tuile{flex-flow:row wrap; gap:4px 28px; align-content:center}
-  .tuile span{flex-basis:100%}
-  .tuile svg{width:min(11vh,96px); height:min(11vh,96px)} .tuile b{font-size:min(12vh,24vw)}
-  #vue-reglages{grid-template:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) / repeat(2,minmax(0,1fr))}
-  #route-chiffre{font-size:44vw}
+@media (max-width:620px){
+  html,body{font-size:20px} #reglages{padding:10px; gap:8px; border-radius:20px} #volume{gap:8px} #route-chiffre{font-size:46vw}
 }
-@media (max-width:480px){
-  :root{--ecart:8px; --rayon:16px}
-  svg{width:38px; height:38px}
-  #menu button{font-size:17px; gap:6px}
-  #bandeau{grid-template-columns:minmax(0,1fr) 84px}
-  #radio{font-size:25px; padding:0 16px; gap:12px} #radio-action{font-size:20px}
-  #commandes button{font-size:29px} #commandes{grid-template-columns:1fr 1fr} #gaz{padding:20px 14px; gap:6px} #gaz i{width:14px}
-  .mesure b{font-size:17vw} .mesure span{font-size:22px}
-  #demarrer{font-size:48px} #accueil h1{font-size:17vw} #accueil p{font-size:20px}
-  #volume{grid-template-columns:88px 1fr 88px}
-}
-/* fenêtre de navigateur partagée : les chiffres passent au-dessus du repère de l'avion */
-@media (max-width:900px) and (min-aspect-ratio:9/10){ .mesure{top:33%} }
-/* écran peu haut */
-@media (max-height:600px) and (min-aspect-ratio:9/10){
-  #app{grid-template-rows:72px minmax(0,1fr)}
-  #menu svg{width:36px; height:36px} #menu button{gap:4px; font-size:20px}
-  #commandes{height:88px} .mesure{top:40%} #cap{top:6px; font-size:40px}
-  #chevrons .haut{top:46px} #chevrons .bas{bottom:104px} #chevrons .gauche,#chevrons .droite{bottom:108px}
-  .tuile{gap:10px} .bascule{gap:8px} #route-cap{font-size:40px; min-height:44px} #reprendre{height:80px; margin-top:4px}
-  #route-chiffre{font-size:min(40vh,32vw)}
-}
-@media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important}}
-/* grand écran : tout grossit, la distance de lecture reste la même */
-@media (min-width:1500px) and (min-height:900px){
-  svg{width:68px; height:68px}
-  #app{--ecart:16px; grid-template-rows:120px minmax(0,1fr); grid-template-columns:176px minmax(0,1fr)}
-  #menu button{font-size:32px}
-  #bandeau{grid-template-columns:minmax(0,1fr) 160px} #radio{font-size:48px; padding:0 36px} #radio-action{font-size:40px}
-  #commandes{height:148px} #commandes button{font-size:54px} #gaz{padding:32px 40px} #gaz i{width:38px}
-  #cap{font-size:76px} .mesure span{font-size:40px}
-  #chevrons svg{width:84px; height:84px} #chevrons .haut{top:112px; margin-left:-42px} #chevrons .bas{bottom:190px; margin-left:-42px}
-  #chevrons .gauche,#chevrons .droite{bottom:184px}
-  .arme{font-size:38px} .arme b{font-size:92px}
-  .tuile{font-size:44px} .tuile svg{width:150px; height:150px} .bascule{font-size:40px} .bascule svg{width:104px; height:104px}
-  #reprendre{height:140px; font-size:52px}
-}
+@media (max-height:600px){ #route-cap{font-size:40px; min-height:44px} #route-chiffre{font-size:min(44vh,34vw)} #reprendre{height:80px} .bascule{gap:6px} }
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

@@ -10,8 +10,12 @@ window.REPLIQUES = {
   ],
   decollage: [
     ['decollage-1', 'Décollage', "Piste dégagée. Décollage autorisé."],
-    ['decollage-2', 'Décollage', "Moteur en route. Bon vol, pilote."],
+    ['decollage-2', 'Décollage', "Décollage autorisé. Bon vol, pilote."],
   ],
+  moteur: [['moteur-1', 'Moteur en route', "Moteur en route."]],
+  trainSorti: [['train-sorti', 'Train sorti', "Train sorti."]],
+  trainRentre: [['train-rentre', 'Train rentré', "Train rentré."]],
+  decrochage: [['decrochage-1', 'Décrochage', "Décrochage. Mettez les gaz."]],
   mission: [
     ['mission-1', 'Patrouille est', "Nouvelle mission. Patrouille sur le corridor est."],
     ['mission-2', 'Contacts au nord', "Nouvelle mission. Plusieurs contacts signalés au nord."],

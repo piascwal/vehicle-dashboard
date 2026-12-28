@@ -1,122 +1,82 @@
 <!DOCTYPE html>
-<html lang="fr" data-ambiance="nuit">
+<html lang="fr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Planche de bord — Chasse</title>
-<meta name="claude:search" content="Planche de bord d'avion de chasse pensée pour un écran de voiture : grosses tuiles, gros boutons, annonces vocales en français avec effet radio. On décolle, on vise, on ravitaille, et un mode Route coupe le jeu quand le véhicule roule. Cockpit, HUD, simulateur de vol simplifié.">
-<meta name="theme-color" content="#080b0f">
+<meta name="claude:search" content="Simulateur de cockpit d'avion de chasse futuriste en 3D, pensé pour l'écran d'une voiture à l'arrêt. On décolle au-dessus de montagnes et de la mer, on verrouille des cibles, on ravitaille par drone, avec visée tête haute, radar, manette des gaz, manche et annonces vocales en français. Flight simulator, jeu d'avion, HUD.">
+<meta name="theme-color" content="#05080c">
 <link rel="preload" href="polices/barlow-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/cockpit.css">
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-avion" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.2c.9 0 1.5 1.6 1.6 3.6l.2 4.4 8 5.6v2.4l-8.2-2.6-.4 4.4 2.7 1.9v1.7L12 21.7l-3.9.9v-1.7l2.7-1.9-.4-4.4-8.2 2.6v-2.4l8-5.6.2-4.4c.1-2 .7-3.6 1.6-3.6z"/></symbol>
-  <symbol id="i-cible" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><path d="M12 1.8v5M12 17.2v5M1.8 12h5M17.2 12h5"/></g></symbol>
-  <symbol id="i-soutien" viewBox="0 0 24 24"><path fill="currentColor" d="M9 2.5h6V9h6.5v6H15v6.5H9V15H2.5V9H9z"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><path fill="currentColor" d="M8.6 2.5h2.2v4h2.4v-4h2.2L21 21.5h-7.2v-4h-3.6v4H3zM10.7 9l-.3 5h3.2l-.3-5z"/></symbol>
-  <symbol id="i-reglages" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 3v6M5 15v6M12 3v2.5M12 11.5V21M19 3v9M19 18v3"/><circle cx="5" cy="12" r="2.4"/><circle cx="12" cy="8.5" r="2.4"/><circle cx="19" cy="15" r="2.4"/></g></symbol>
-  <symbol id="i-son" viewBox="0 0 24 24"><path fill="currentColor" d="M2.5 8.5h4.3L12.5 3.5v17l-5.7-5H2.5z"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M16 8.5a5 5 0 010 7M18.8 5.5a9.2 9.2 0 010 13"/></symbol>
-  <symbol id="i-muet" viewBox="0 0 24 24"><path fill="currentColor" d="M2.5 8.5h4.3L12.5 3.5v17l-5.7-5H2.5z"/><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M16 9l5.5 6M21.5 9L16 15"/></symbol>
-  <symbol id="i-carburant" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.8S4.8 10.5 4.8 15.4a7.2 7.2 0 0014.4 0C19.2 10.5 12 1.8 12 1.8z"/></symbol>
-  <symbol id="i-munitions" viewBox="0 0 24 24"><path fill="currentColor" d="M4.5 8.5C4.5 5 6 2.5 7 2s2.5 3 2.5 6.5V17h-5zM14.5 8.5C14.5 5 16 2.5 17 2s2.5 3 2.5 6.5V17h-5zM4.5 18.8h5V22h-5zM14.5 18.8h5V22h-5z"/></symbol>
   <symbol id="i-voix" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.8a3.8 3.8 0 013.8 3.8v6a3.8 3.8 0 01-7.6 0v-6A3.8 3.8 0 0112 1.8z"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M4.8 11.5a7.2 7.2 0 0014.4 0M12 18.7V22"/></symbol>
   <symbol id="i-radio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7.5 7.5a6.3 6.3 0 000 9M16.5 7.5a6.3 6.3 0 010 9M4.3 4.3a10.9 10.9 0 000 15.4M19.7 4.3a10.9 10.9 0 010 15.4"/></g><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
   <symbol id="i-moteur" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 9.5V4.5M12 14.5v5M9.8 10.8L5.5 8.3M14.2 13.2l4.3 2.5M9.8 13.2l-4.3 2.5M14.2 10.8l4.3-2.5"/></g><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
   <symbol id="i-jour" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M12 1.8v2.4M12 19.8v2.4M1.8 12h2.4M19.8 12h2.4M4.8 4.8l1.7 1.7M17.5 17.5l1.7 1.7M4.8 19.2l1.7-1.7M17.5 6.5l1.7-1.7"/></symbol>
   <symbol id="i-moins" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3.4" stroke-linecap="round" d="M5 12h14"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3.4" stroke-linecap="round" d="M5 12h14M12 5v14"/></symbol>
-  <symbol id="i-chevron" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4 16l8-8 8 8"/></symbol>
+  <symbol id="i-fermer" viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3.2" stroke-linecap="round" d="M5.5 5.5l13 13M18.5 5.5l-13 13"/></symbol>
 </svg>
 
-<div id="app" data-vue="vol" inert>
-  <nav id="menu" aria-label="Affichages">
-    <button data-vers="vol"><svg><use href="#i-avion"/></svg>Vol</button>
-    <button data-vers="combat"><svg><use href="#i-cible"/></svg>Combat</button>
-    <button data-vers="soutien"><svg><use href="#i-soutien"/></svg>Soutien</button>
-    <button data-vers="route"><svg><use href="#i-route"/></svg>Route</button>
-    <button data-vers="reglages"><svg><use href="#i-reglages"/></svg>Réglages</button>
-  </nav>
-
-  <header id="bandeau">
-    <button id="radio" aria-live="polite">
-      <span id="onde" aria-hidden="true"></span>
-      <svg id="radio-icone"><use href="#i-radio"/></svg>
-      <span id="radio-texte">Au sol</span>
-      <span id="radio-action"></span>
-    </button>
-    <button id="muet" aria-label="Son"><svg><use href="#i-son"/></svg></button>
-  </header>
-
-  <main>
-    <section class="vue" id="vue-vol">
-      <canvas id="scene" aria-label="Horizon. Appuyez vers le haut, le bas, la gauche ou la droite pour piloter."></canvas>
-      <div id="cap">E</div>
-      <div class="mesure" id="m-vitesse"><b id="vitesse">0</b><span>km/h</span></div>
-      <div class="mesure" id="m-altitude"><b id="altitude">0</b><span>mètres</span></div>
-      <div id="chevrons" aria-hidden="true">
-        <svg class="haut"><use href="#i-chevron"/></svg><svg class="droite"><use href="#i-chevron"/></svg>
-        <svg class="bas"><use href="#i-chevron"/></svg><svg class="gauche"><use href="#i-chevron"/></svg>
-      </div>
-      <div id="commandes">
-        <button id="action">Décoller</button>
-        <button id="gaz" aria-label="Gaz"><span>Gaz</span><i></i><i></i><i></i></button>
-      </div>
-    </section>
-
-    <section class="vue" id="vue-combat">
-      <canvas id="radar" aria-label="Radar"></canvas>
-      <div id="armes">
-        <button id="feu" data-tir="sol"><i id="feu-jauge"></i><span id="feu-mot">Au sol</span></button>
-        <button class="arme" data-arme="missile"><b id="n-missiles">4</b><span>Missiles</span></button>
-        <button class="arme" data-arme="canon"><b id="n-obus">300</b><span>Canon</span></button>
-      </div>
-    </section>
-
-    <section class="vue" id="vue-soutien">
-      <button class="tuile" data-robot="carburant"><i class="niveau"></i><svg><use href="#i-carburant"/></svg><b></b><span>Carburant</span></button>
-      <button class="tuile" data-robot="etat"><i class="niveau"></i>
-        <svg id="silhouette" viewBox="0 0 24 24">
-          <path data-zone="gauche" d="M10 9.8L2.2 15v2.3L10 14.8z"/><path data-zone="droite" d="M14 9.8l7.8 5.2v2.3L14 14.8z"/>
-          <path data-zone="nez" d="M12 1.2c-1 0-1.7 1.8-1.8 4L10 9.3h4l-.2-4.1c-.1-2.2-.8-4-1.8-4z"/>
-          <path data-zone="moteur" d="M10 9.8h4l-.3 6.9h-3.4z"/><path data-zone="queue" d="M10.3 17.2h3.4l.2 1.8 2.5 1.8v1.7l-4.4-1-4.4 1v-1.7l2.5-1.8z"/>
-        </svg><b></b><span>État</span></button>
-      <button class="tuile" data-robot="munitions"><i class="niveau"></i><svg><use href="#i-munitions"/></svg><b></b><span>Munitions</span></button>
-    </section>
-
-    <section class="vue" id="vue-route">
-      <div id="route-cap"></div>
-      <div id="route-chiffre">--</div>
-      <div id="route-unite">km/h</div>
-      <button id="reprendre">Reprendre le vol</button>
-    </section>
-
-    <section class="vue" id="vue-reglages">
-      <div id="volume">
-        <button id="moins" aria-label="Baisser le volume"><svg><use href="#i-moins"/></svg></button>
-        <div id="barres" role="img"><i></i><i></i><i></i><i></i><i></i></div>
-        <button id="plus" aria-label="Monter le volume"><svg><use href="#i-plus"/></svg></button>
-      </div>
-      <button class="bascule" data-reglage="voix"><svg><use href="#i-voix"/></svg>Voix</button>
-      <button class="bascule" data-reglage="radio"><svg><use href="#i-radio"/></svg>Effet radio</button>
-      <button class="bascule" data-reglage="moteur"><svg><use href="#i-moteur"/></svg>Moteur</button>
-      <button class="bascule" id="ambiance"><svg><use href="#i-jour"/></svg>Mode jour</button>
-    </section>
-  </main>
+<div id="app">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <canvas id="visee" aria-hidden="true"></canvas>
+  <!-- zones tactiles transparentes, posées sur les commandes en relief -->
+  <div id="zones" inert>
+    <button data-zone="bandeau" aria-label="Radio"></button>
+    <button data-zone="systemes" data-robot="carburant" aria-label="Ravitailler"></button>
+    <button data-zone="systemes" data-robot="etat" aria-label="Réparer"></button>
+    <button data-zone="systemes" data-robot="munitions" aria-label="Réarmer"></button>
+    <button data-zone="radar" aria-label="Portée du radar"></button>
+    <button data-zone="camera" aria-label="Changer de caméra"></button>
+    <button data-zone="manoeuvre" aria-label="Décoller ou rentrer"></button>
+    <button data-zone="moteur" aria-label="Moteur"></button>
+    <button data-zone="train" aria-label="Train d’atterrissage"></button>
+    <button data-zone="volets" aria-label="Volets"></button>
+    <button data-zone="auto" aria-label="Pilote automatique"></button>
+    <button data-zone="arme" aria-label="Changer d’arme"></button>
+    <button data-zone="son" aria-label="Son"></button>
+    <button data-zone="reglages" aria-label="Réglages"></button>
+    <button data-zone="feu" aria-label="Feu"></button>
+    <div data-zone="gaz" role="slider" tabindex="0" aria-label="Manette des gaz" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    <div data-zone="manche" aria-label="Manche"></div>
+  </div>
+  <div id="fondu"></div>
 </div>
 
+<section id="reglages" hidden aria-label="Réglages">
+  <div id="volume">
+    <button id="moins" aria-label="Baisser le volume"><svg><use href="#i-moins"/></svg></button>
+    <div id="barres" role="img"><i></i><i></i><i></i><i></i><i></i></div>
+    <button id="plus" aria-label="Monter le volume"><svg><use href="#i-plus"/></svg></button>
+  </div>
+  <button class="bascule" data-reglage="voix"><svg><use href="#i-voix"/></svg>Voix</button>
+  <button class="bascule" data-reglage="radio"><svg><use href="#i-radio"/></svg>Effet radio</button>
+  <button class="bascule" data-reglage="moteur"><svg><use href="#i-moteur"/></svg>Bruit moteur</button>
+  <button class="bascule" id="heure"><svg><use href="#i-jour"/></svg><span>Crépuscule</span></button>
+  <button class="bascule" id="vers-route"><svg><use href="#i-route"/></svg>Mode route</button>
+  <button class="bascule" id="fermer"><svg><use href="#i-fermer"/></svg>Fermer</button>
+</section>
+
+<section id="route" hidden>
+  <div id="route-cap"></div>
+  <div id="route-chiffre">--</div>
+  <div id="route-unite">km/h</div>
+  <button id="reprendre">Reprendre le vol</button>
+</section>
+
 <div id="accueil">
-  <canvas id="scene-accueil" aria-hidden="true"></canvas>
   <h1>Planche de bord</h1>
-  <button id="demarrer">Démarrer</button>
-  <p>Jeu à l’arrêt uniquement. Dès que la voiture roule, l’écran passe en mode Route.</p>
+  <button id="demarrer" disabled>Chargement</button>
+  <p>À l’arrêt uniquement. Dès que la voiture roule, l’écran passe en mode Route.</p>
 </div>
 
 <script src="js/repliques.js"></script>
 <script src="js/son.js"></script>
-<script src="js/simulation.js"></script>
-<script src="js/dessin.js"></script>
-<script src="js/app.js"></script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
