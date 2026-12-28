@@ -189,7 +189,7 @@ main{grid-area:main; position:relative}
 /* grand écran : tout grossit, la distance de lecture reste la même */
 @media (min-width:1500px) and (min-height:900px){
   svg{width:68px; height:68px}
-  #app{--ecart:16px; grid-template:120px minmax(0,1fr) / 176px minmax(0,1fr)}
+  #app{--ecart:16px; grid-template-rows:120px minmax(0,1fr); grid-template-columns:176px minmax(0,1fr)}
   #menu button{font-size:32px}
   #bandeau{grid-template-columns:minmax(0,1fr) 160px} #radio{font-size:48px; padding:0 36px} #radio-action{font-size:40px}
   #commandes{height:148px} #commandes button{font-size:54px} #gaz{padding:32px 40px} #gaz i{width:38px}
